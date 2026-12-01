@@ -76,8 +76,9 @@ python app.py --port 8899
 ## 常见问题
 
 **提示「未检测到 Apple 驱动服务」**
-没装 iTunes。去 apple.com.cn 下载桌面版 iTunes（不要用 Microsoft Store 版），
+没装 iTunes / Apple设备。去 apple.com.cn 下载桌面版 iTunes（不要用 Microsoft Store 版）或下载Apple设备，
 安装后确认服务 `Apple Mobile Device Service` 处于运行状态，再重新插拔数据线。
+
 
 **卡在「正在建立用户态隧道」**
 iOS 17.0~17.3 的设备走 RemotePairing 兜底，需要在同一 Wi-Fi 下；
