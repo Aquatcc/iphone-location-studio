@@ -1,0 +1,149 @@
+# iPhone 位置工作室
+
+一个带地图的可视化「iPhone 模拟定位」工具：点地图、搜地点、拖图钉，坐标实时下发到连接的 iPhone。
+
+底层用的是开源项目 [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) 的
+`developer dvt simulate-location`，走苹果官方的开发者镜像 + DVT 通道，**不需要越狱**，
+**不需要管理员权限**，也不依赖 Xcode。
+
+---
+
+## 功能
+
+- 高德标准图 / 卫星图 / OpenStreetMap 三种底图，中文地名友好
+- 点击地图选点、拖动图钉微调、实时显示 WGS-84 与 GCJ-02 两套坐标
+- 地名搜索（OpenStreetMap Nominatim，失败自动回退高德网页接口）
+- 一键「应用到手机」/「还原真实位置」，可开启「点地图立即生效」
+- 自动处理中国区坐标偏移（GCJ-02 / BD-09 / WGS-84 互转）
+- 收藏常用地点（保存在本地浏览器）
+- 设备卡片：机型、iOS 版本、连接通道、开发者模式状态
+- 一键让 iPhone 显示「开发者模式」开关（iOS 16+）
+
+---
+
+## 环境要求
+
+| 项目 | 要求 |
+|---|---|
+| 系统 | Windows 10 / 11（macOS、Linux 理论上也可，把 .bat 换成 shell 命令即可） |
+| Python | 3.10 及以上 |
+| Apple 驱动 | 桌面版 iTunes 或「Apple 设备」应用（提供 usbmuxd 服务） |
+| iPhone | iOS 12 ~ 最新；iOS 16+ 需要开启开发者模式 |
+| 网络 | 首次挂载开发者镜像需要联网（从 Apple 服务器下载） |
+
+---
+
+## 快速开始
+
+1. **双击 `启动.bat`**。首次运行会自动创建 `.venv` 并安装依赖（约 2~5 分钟）。
+2. 用数据线连接 iPhone，解锁，手机上点「信任」并输入密码。
+3. 左侧设备卡片出现 UDID 后点「连接」。
+   - 首次连接会下载开发者镜像，慢的话等 1~3 分钟。
+   - iOS 16+ 若提示开发者模式未开启：点卡片里的「让 iPhone 显示『开发者模式』开关」，
+     然后去 iPhone「设置 → 隐私与安全性 → 最底部 → 开发者模式」打开并重启确认。
+4. 在地图上点选位置 → 点「应用到手机」。
+5. 用完点「还原真实位置」再关闭程序（直接关窗口也会断开模拟）。
+
+也可以手动启动：
+
+```bash
+pip install pymobiledevice3 pywebview
+python app.py            # 有 pywebview 开原生窗口，否则自动用浏览器
+python app.py --browser  # 强制浏览器
+python app.py --port 8899
+```
+
+---
+
+## 桌面快捷方式 / 可执行文件
+
+- 程序目录里新增了 `iPhone位置工作室.exe`（带图标），双击即可启动，**不弹黑色命令行窗口**。
+- 桌面上已创建快捷方式 `iPhone 位置工作室`，指向这个 exe。
+- 没有控制台时，运行日志写在 `.data\app.log`。
+- 注意：exe 是用同目录的 `.venv` 启动 Python 的，**移动时请整个文件夹一起移动**，单独拷走 exe 会提示找不到运行环境。
+- 重复双击不会开第二个窗口，会把已经运行的窗口切到前台。
+
+## 界面说明
+
+- **标准 / 卫星**：高德瓦片（GCJ-02），国内加载快
+- **OSM**：OpenStreetMap（WGS-84），国内可能较慢
+- 底部坐标条同时显示 WGS-84 和 GCJ-02，点 ⧉ 可复制
+  （从高德复制的坐标请把输入坐标系切到 GCJ-02，程序会自动换算）
+- 「点地图立即生效」：勾选后拖动/点击地图会直接下发，适合边走边调
+
+---
+
+## 常见问题
+
+**提示「未检测到 Apple 驱动服务」**
+没装 iTunes。去 apple.com.cn 下载桌面版 iTunes（不要用 Microsoft Store 版），
+安装后确认服务 `Apple Mobile Device Service` 处于运行状态，再重新插拔数据线。
+
+**卡在「正在建立用户态隧道」**
+iOS 17.0~17.3 的设备走 RemotePairing 兜底，需要在同一 Wi-Fi 下；
+iOS 17.4+ 直接走 USB。多等一会儿或换一根原装数据线。
+
+**卡在「正在准备开发者镜像」**
+首次要从 Apple 服务器拉 DDI，国内可能很慢。可以挂着等，或先在另一台设备上成功一次
+（镜像会缓存在 `%USERPROFILE%\.pymobiledevice3`）。
+
+**连上后位置没变**
+1. 手机必须解锁状态；
+2. iOS 16+ 必须开启开发者模式；
+3. 打开「地图 / 查找 / 微信」等应用重新获取定位，或先「还原真实位置」再应用一次。
+
+**关掉程序后定位还在假位置？**
+正常情况下关闭窗口会断开 DVT 会话并自动恢复。若仍异常，重启手机即可。
+
+**iOS 16 以下能用吗？**
+能。iOS 12~15 走传统 lockdown 通道，不需要开发者模式（但需要挂载开发者镜像）。
+
+---
+
+## 工作原理
+
+```
+界面(Leaflet 地图) ──HTTP──> 本地服务(127.0.0.1) ──asyncio──> pymobiledevice3
+                                                              ├─ usbmuxd（USB 配对）
+                                                              ├─ 用户态隧道（iOS 17+，免 admin）
+                                                              ├─ 自动挂载开发者镜像 DDI
+                                                              └─ DVT LocationSimulation 通道
+```
+
+坐标始终以 **WGS-84** 发送给设备；GCJ-02 只用于高德底图渲染，避免中国区偏移。
+
+---
+
+## 从源码运行 / 二次开发
+
+```bash
+git clone <repo-url>
+cd iphone-location-studio
+python -m venv .venv
+.venv\Scripts\pip install pymobiledevice3 pywebview
+.venv\Scripts\python app.py
+```
+
+仓库里**没有**提交第三方前端库和构建产物（`.venv/`、`web/vendor/`、`*.exe`、`icon.ico` 都在 `.gitignore` 里），原因是体积。补齐方式：
+
+| 需要什么 | 命令 |
+|---|---|
+| 离线地图库（可选，缺省自动走 CDN） | `powershell -File tools\fetch-vendor.ps1` |
+| 生成图标 | `powershell -File tools\make-icon.ps1` |
+| 编译启动器 exe | `powershell -File tools\build-exe.ps1` |
+
+### 目录结构
+
+```
+app.py                 启动入口（本地服务 + 原生窗口）
+backend/device.py      设备会话：隧道 / DDI / DVT 全在这里
+backend/geo.py         坐标转换 + 地名搜索
+backend/server.py      127.0.0.1 本地 API + 静态文件
+web/                   地图界面（Leaflet + 高德/OSM 瓦片）
+tools/                 图标、exe、vendor 的构建脚本
+```
+
+## 声明
+
+- 仅供学习、测试与个人调试使用。模拟定位可能违反部分 App 的用户协议，请自行判断使用场景。
+- 本项目不修改系统文件、不越狱、不上传任何数据，所有通信只发生在 `127.0.0.1` 与本机 USB 设备之间。
