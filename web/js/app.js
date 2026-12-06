@@ -24,6 +24,7 @@
     connected: false,
     busy: false,
     follow: false,
+    mode: 'usb',
     bookmarks: [],
     devSig: '',
     applyTimer: null,
@@ -288,12 +289,16 @@
   function phaseText(phase) { return PHASES[phase] || phase || '处理中…'; }
 
   function renderDevice(st) {
-    const sig = JSON.stringify([st.session, st.devices, st.usbmux_ok, st.usbmux_error, st.device, st.busy, st.phase]);
+    const sig = JSON.stringify([st.session, st.devices, st.usbmux_ok, st.usbmux_error, st.device, st.busy, st.phase, S.mode, st.remote_paired]);
     if (sig === S.devSig) return;
     S.devSig = sig;
 
     const body = $('deviceBody');
     const tag = $('devTag');
+    const modeBar = '<div class="seg seg-inline">' +
+      '<button class="seg-btn ' + (S.mode === 'usb' ? 'active' : '') + '" data-mode="usb">USB 数据线</button>' +
+      '<button class="seg-btn ' + (S.mode === 'wifi' ? 'active' : '') + '" data-mode="wifi">Wi-Fi 无线</button>' +
+      '</div>';
 
     if (st.session && st.session.active) {
       const d = st.device || {};
@@ -305,7 +310,7 @@
         : dm === false
           ? '<span class="tag tag-warn">未开启</span>'
           : '<span class="tag">未知</span>';
-      body.innerHTML = `
+      body.innerHTML = modeBar + `
         <div class="device-hero">
           <div class="device-icon">📱</div>
           <div style="min-width:0">
@@ -313,7 +318,7 @@
             <div class="device-sub">${esc(d.product || '')} · iOS ${esc(d.version || '?')}</div>
           </div>
         </div>
-        <div class="kv"><span>通道</span><b>${st.session.transport === 'rsd' ? 'RSD 隧道（iOS 17+）' : 'USB Lockdown'}</b></div>
+        <div class="kv"><span>通道</span><b>${st.session.transport === 'wifi' ? 'Wi-Fi · RemotePairing' : st.session.transport === 'rsd' ? 'RSD 隧道（iOS 17+）' : 'USB Lockdown'}</b></div>
         <div class="kv"><span>开发者模式</span><b>${dmHtml}</b></div>
         <div class="kv"><span>UDID</span><code title="${esc(d.udid)}">${esc(shortUdid(d.udid))}</code></div>
         ${dm === false ? '<button class="btn btn-sm" data-action="reveal">让 iPhone 显示「开发者模式」开关</button>' : ''}
@@ -331,10 +336,28 @@
       return;
     }
 
+    if (S.mode === 'wifi') {
+      const paired = st.remote_paired || [];
+      tag.className = 'tag';
+      tag.textContent = paired.length ? paired.length + ' 已配对' : '未配对';
+      if (!paired.length) {
+        body.innerHTML = modeBar +
+          '<div class="note">无线模式要先做一次「引导配对」：<b>插上数据线</b>后点下面的按钮，手机上不会弹窗。</div>' +
+          '<button class="btn btn-sm btn-primary" data-action="pair">引导配对（需插 USB）</button>';
+      } else {
+        body.innerHTML = modeBar +
+          '<div class="note">手机需和电脑在<b>同一局域网</b>，保持解锁亮屏。首次连接约 5~10 秒。</div>' +
+          paired.map((id) => '<div class="kv"><code title="' + esc(id) + '">' + esc(shortUdid(id)) + '</code>' +
+            '<button class="btn btn-sm btn-primary" data-action="connect" data-udid="' + esc(id) + '" data-wireless="1">无线连接</button></div>').join('') +
+          '<button class="btn btn-ghost btn-sm" data-action="pair">重新引导配对（需插 USB）</button>';
+      }
+      return;
+    }
+
     tag.className = 'tag';
     if (st.usbmux_ok === false) {
       tag.textContent = '服务未就绪';
-      body.innerHTML = `<div class="note err">${esc(st.usbmux_error || '未检测到 Apple 移动设备服务')}</div>
+      body.innerHTML = modeBar + `<div class="note err">${esc(st.usbmux_error || '未检测到 Apple 移动设备服务')}</div>
         <button class="btn btn-sm" data-action="refresh">重新检测</button>`;
       return;
     }
@@ -342,12 +365,12 @@
     const devices = st.devices || [];
     tag.textContent = devices.length ? devices.length + ' 台' : '';
     if (!devices.length) {
-      body.innerHTML = `<div class="note">请用数据线连接 iPhone，解锁后在手机上点「信任此电脑」，然后点下面的按钮。</div>
+      body.innerHTML = modeBar + `<div class="note">请用数据线连接 iPhone，解锁后在手机上点「信任此电脑」，然后点下面的按钮。</div>
         <button class="btn btn-sm" data-action="refresh">扫描设备</button>`;
       return;
     }
 
-    body.innerHTML = devices.map((d) => `
+    body.innerHTML = modeBar + devices.map((d) => `
       <div class="kv">
         <code title="${esc(d.udid)}">${esc(shortUdid(d.udid))} · ${esc(d.transport || 'USB')}</code>
         <button class="btn btn-sm btn-primary" data-action="connect" data-udid="${esc(d.udid)}">连接</button>
@@ -355,11 +378,19 @@
   }
 
   $('deviceBody').addEventListener('click', (e) => {
+    const modeBtn = e.target.closest('[data-mode]');
+    if (modeBtn) {
+      S.mode = modeBtn.dataset.mode;
+      localStorage.setItem('locstudio.mode', S.mode);
+      S.devSig = '';
+      return;
+    }
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const action = btn.dataset.action;
     if (action === 'refresh') api('/api/refresh', {});
-    else if (action === 'connect') api('/api/connect', { udid: btn.dataset.udid });
+    else if (action === 'connect') api('/api/connect', { udid: btn.dataset.udid, wireless: btn.dataset.wireless === '1' });
+    else if (action === 'pair') api('/api/pair-remote', { udid: null });
     else if (action === 'disconnect') api('/api/disconnect', {});
     else if (action === 'reveal') api('/api/reveal-dev-mode', {});
   });
@@ -376,7 +407,8 @@
 
     if (st.session && st.session.active) {
       const d = st.device || {};
-      setPill('ok', `${d.name || 'iPhone'} · iOS ${d.version || '?'} · 已连接`);
+      const via = st.session.transport === 'wifi' ? 'Wi-Fi' : 'USB';
+      setPill('ok', `${d.name || 'iPhone'} · iOS ${d.version || '?'} · ${via} 已连接`);
     } else if (st.busy) {
       setPill('busy', phaseText(st.phase));
     } else if (st.usbmux_ok === false) {
@@ -514,6 +546,7 @@
 
   loadBookmarks();
   renderBookmarks();
+  S.mode = localStorage.getItem('locstudio.mode') || 'usb';
   S.follow = localStorage.getItem('locstudio.follow') === '1';
   $('follow').checked = S.follow;
   poll();

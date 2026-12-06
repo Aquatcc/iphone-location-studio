@@ -83,7 +83,13 @@ class ApiHandler(BaseHTTPRequestHandler):
             if path == "/api/refresh":
                 op = self.manager.submit("refresh")
             elif path == "/api/connect":
-                op = self.manager.submit("connect", udid=payload.get("udid") or None)
+                op = self.manager.submit(
+                    "connect",
+                    udid=payload.get("udid") or None,
+                    wireless=bool(payload.get("wireless")),
+                )
+            elif path == "/api/pair-remote":
+                op = self.manager.submit("pair-remote", udid=payload.get("udid") or None)
             elif path == "/api/disconnect":
                 op = self.manager.submit("disconnect")
             elif path == "/api/set":

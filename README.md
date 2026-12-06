@@ -55,6 +55,30 @@ python app.py --port 8899
 
 ---
 
+## 无线使用（iOS 17+，不用数据线）
+
+第一次仍要插一次数据线做「引导配对」（手机上不会弹窗），之后就可以拔线：
+
+1. 插线 → 设备卡切到 **「Wi-Fi 无线」** → 点 **「引导配对（需插 USB）」**
+   成功后生成 `%USERPROFILE%\.pymobiledevice3\remote_<UDID>.plist`
+2. 拔线，让手机和电脑连**同一个局域网**（别开 AP 隔离）
+3. 点「无线连接」，首次约 5~10 秒
+
+原理是 iOS 17+ 的 **RemotePairing**（Bonjour 发现 + 用户态 RSD 隧道），和 Xcode「通过网络连接」是同一套机制。
+
+注意：
+
+- iOS 16 及以下没有 RemotePairing，只能用 USB
+- 手机要保持解锁亮屏；Windows 防火墙需放行 Python 的 mDNS（UDP 5353）
+- 首次挂载开发者镜像（约 16MB）要走无线，会慢一些，之后走手机本地缓存
+
+等价命令：
+
+```bash
+pymobiledevice3 lockdown remotepairing --pair          # 插线时执行一次
+pymobiledevice3 developer dvt simulate-location set --remotepairing -- 31.230416 121.473701
+```
+
 ## 界面说明
 
 - **标准 / 卫星**：高德瓦片（GCJ-02），国内加载快

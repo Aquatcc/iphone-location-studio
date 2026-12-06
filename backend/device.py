@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
+import os
 import threading
 import time
 import traceback
@@ -71,6 +73,7 @@ class DeviceManager:
             "session": {"active": False, "transport": None},
             "location": None,
             "op": {"id": 0, "kind": None, "status": "idle", "message": None, "ts": 0.0},
+            "remote_paired": [],
             "dev_mode_hint": False,
             "version": None,
         }
@@ -144,6 +147,7 @@ class DeviceManager:
         except Exception:
             pass
         self._log("info", "位置服务已启动。")
+        self._refresh_remote_paired()
         await self._refresh_devices(announce=True)
         self._update(phase="idle")
 
@@ -175,8 +179,15 @@ class DeviceManager:
             await self._refresh_devices(announce=True)
             self._finish_op(item.get("op"), "ok", None)
         elif kind == "connect":
-            await self._connect(item.get("udid"))
+            await self._connect(item.get("udid"), wireless=bool(item.get("wireless")))
             self._finish_op(item.get("op"), "ok", "已连接")
+        elif kind == "pair-remote":
+            self._update(busy=True)
+            try:
+                await self._pair_remote(item.get("udid"))
+            finally:
+                self._update(busy=False)
+            self._finish_op(item.get("op"), "ok", "无线配对已完成")
         elif kind == "disconnect":
             await self._close_session()
             self._finish_op(item.get("op"), "ok", "已断开")
@@ -218,13 +229,17 @@ class DeviceManager:
         for dev in devices:
             listing.append({"udid": dev.serial, "transport": dev.connection_type})
         self._update(devices=listing, usbmux_ok=True, usbmux_error=None)
+        self._refresh_remote_paired()
         if announce:
             if listing:
                 self._log("info", f"发现 {len(listing)} 台设备。")
             else:
                 self._log("warn", "未发现设备：请用数据线连接 iPhone，并在手机上点「信任」。")
 
-    async def _connect(self, udid: Optional[str]) -> None:
+    async def _connect(self, udid: Optional[str], wireless: bool = False) -> None:
+        if wireless:
+            await self._connect_wireless(udid)
+            return
         from pymobiledevice3.lockdown import create_using_usbmux
 
         await self._close_session(silent=True)
@@ -248,6 +263,7 @@ class DeviceManager:
                 "transport": None,
             }
             self._update(device=info)
+            self._save_cached_device(info)
 
             try:
                 info["developer_mode"] = await lockdown.get_developer_mode_status()
@@ -306,6 +322,161 @@ class DeviceManager:
             message = _friendly(exc)
             hint = "developer mode" in message.lower() or "开发者模式" in message
             self._update(device=None, session={"active": False, "transport": None}, dev_mode_hint=hint)
+            raise DeviceError(message) from exc
+
+    # ------------------------------------------------------------ 无线 (Wi-Fi)
+    def _cache_path(self) -> str:
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        return os.path.join(root, ".data", "devices.json")
+
+    def _load_cache(self) -> dict:
+        try:
+            with open(self._cache_path(), "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _save_cached_device(self, info: dict) -> None:
+        udid = info.get("udid")
+        if not udid:
+            return
+        try:
+            data = self._load_cache()
+            data[udid] = {k: info.get(k) for k in ("name", "product", "version", "serial")}
+            os.makedirs(os.path.dirname(self._cache_path()), exist_ok=True)
+            with open(self._cache_path(), "w", encoding="utf-8") as handle:
+                json.dump(data, handle, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
+    def _cached_device(self, udid) -> dict:
+        if not udid:
+            return {}
+        return self._load_cache().get(udid) or {}
+
+    def _refresh_remote_paired(self) -> None:
+        try:
+            from pymobiledevice3.pair_records import iter_remote_paired_identifiers
+
+            ids = sorted(set(iter_remote_paired_identifiers()))
+        except Exception:
+            ids = []
+        self._update(remote_paired=ids)
+
+    async def _pair_remote(self, udid: Optional[str]) -> None:
+        """用 USB 写一次 RemotePairing 记录（无弹窗），之后就能走 Wi-Fi。"""
+        from pymobiledevice3.lockdown import create_using_usbmux
+        from pymobiledevice3.remote.tunnel_service import RemotePairingLockdownService
+
+        self._update(phase="connecting", error=None)
+        self._log("info", "正在通过 USB 写入无线配对记录…")
+        lockdown = await create_using_usbmux(serial=udid, autopair=True)
+        try:
+            info = {
+                "udid": lockdown.udid,
+                "name": lockdown.all_values.get("DeviceName") or "iPhone",
+                "product": lockdown.all_values.get("ProductType") or "",
+                "version": lockdown.product_version,
+                "serial": lockdown.all_values.get("SerialNumber") or "",
+            }
+            self._save_cached_device(info)
+            service = await RemotePairingLockdownService.create(lockdown)
+            try:
+                await service.connect(autopair=True)
+            finally:
+                await service.close()
+        finally:
+            await lockdown.close()
+        self._update(phase="idle")
+        self._refresh_remote_paired()
+        self._log("ok", "配对记录已写入。拔掉数据线后，切到「无线」再点连接即可。")
+
+    async def _connect_wireless(self, udid: Optional[str]) -> None:
+        """通过 RemotePairing（Bonjour / Wi-Fi）建立隧道，不需要数据线。"""
+        from pymobiledevice3.remote.userspace_tunnel import UserspaceRsdTunnel
+
+        await self._close_session(silent=True)
+        self._update(phase="connecting", busy=True, error=None, dev_mode_hint=False)
+        self._log("info", "正在通过 Wi-Fi 查找设备（Bonjour，需与电脑同一局域网）…")
+
+        stack = AsyncExitStack()
+        await stack.__aenter__()
+        try:
+            tunnel = UserspaceRsdTunnel(serial=udid, remotepairing=True)
+            self._update(phase="tunnel")
+            rsd = await stack.enter_async_context(tunnel)
+
+            props: dict = {}
+            try:
+                props = (rsd.peer_info or {}).get("Properties", {}) or {}
+            except Exception:
+                props = {}
+            values: dict = {}
+            try:
+                got = await rsd.get_value()
+                if isinstance(got, dict):
+                    values = got
+            except Exception:
+                values = {}
+            cached = self._cached_device(udid or rsd.udid)
+            info = {
+                "udid": rsd.udid or udid,
+                "name": values.get("DeviceName") or props.get("DeviceName") or cached.get("name") or "iPhone（无线）",
+                "product": values.get("ProductType") or props.get("ProductType") or cached.get("product") or "",
+                "version": rsd.product_version,
+                "serial": values.get("SerialNumber") or props.get("SerialNumber") or cached.get("serial") or "",
+                "developer_mode": None,
+                "transport": "wifi",
+            }
+            self._update(device=info)
+            self._save_cached_device(info)
+            try:
+                info["developer_mode"] = await rsd.get_developer_mode_status()
+            except Exception:
+                pass
+            self._update(device=info)
+            self._log("info", f"已通过 Wi-Fi 连上 {info['name']}（iOS {info['version']}）。")
+
+            self._update(phase="ddi")
+            from pymobiledevice3.exceptions import AlreadyMountedError
+            from pymobiledevice3.services.mobile_image_mounter import auto_mount
+
+            try:
+                await auto_mount(rsd)
+            except AlreadyMountedError:
+                self._log("info", "开发者镜像已挂载。")
+
+            self._update(phase="session")
+            from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
+            from pymobiledevice3.services.dvt.instruments.location_simulation import LocationSimulation
+
+            dvt = await stack.enter_async_context(DvtProvider(rsd))
+            ls = await stack.enter_async_context(LocationSimulation(dvt))
+
+            self._stack = stack
+            self._ls = ls
+            self._sp = rsd
+            self._udid = info["udid"]
+            self._update(
+                session={"active": True, "transport": "wifi"},
+                phase="ready",
+                busy=False,
+                error=None,
+            )
+            self._log("ok", "无线定位通道已就绪，可以在地图上选点了。")
+        except Exception as exc:  # noqa: BLE001
+            try:
+                await stack.aclose()
+            except Exception:
+                pass
+            message = _friendly(exc)
+            low = message.lower()
+            if "remotepairing record" in low or "pair the device" in low or "no remotepairing" in low:
+                message = "还没有无线配对记录：请先用数据线连接，点「引导配对（需插线）」。"
+            elif "did not answer over remotepairing" in low:
+                message = "Wi-Fi 上没有找到设备：确认手机和电脑在同一局域网、手机已解锁并亮屏，然后重试。"
+            self._update(device=None, session={"active": False, "transport": None})
             raise DeviceError(message) from exc
 
     async def _close_session(self, silent: bool = False) -> None:
