@@ -79,6 +79,17 @@ pymobiledevice3 lockdown remotepairing --pair          # 插线时执行一次
 pymobiledevice3 developer dvt simulate-location set --remotepairing -- 31.230416 121.473701
 ```
 
+## 浏览器打不开时：用原生窗口
+
+程序有多级兜底：原生窗口 → Edge 独立窗口 → Edge 普通窗口 → 浏览器 → **tkinter 原生窗口**。
+
+如果 Edge 在这台机器上渲染异常（白屏 / 灰屏 / 标题是 `127.0.0.1_/`），直接双击：
+
+- **`启动(原生窗口).bat`** —— 完全不依赖浏览器，功能一致（连接、输坐标、应用、还原、日志），只是没有地图
+- 或命令行：`python app.py --tk`
+
+想恢复网页版：正常双击桌面快捷方式，或在原生窗口里关掉后用 `启动.bat`。
+
 ## 界面说明
 
 - **标准 / 卫星**：高德瓦片（GCJ-02），国内加载快

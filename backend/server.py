@@ -79,7 +79,7 @@ class ApiHandler(BaseHTTPRequestHandler):
                 self._json({"results": [], "error": str(exc)})
             return
         if path == "/api/health":
-            self._json({"ok": True})
+            self._json({"ok": True, "hits": getattr(self.server, "hits", 0)})
             return
         self._serve_static(path)
 

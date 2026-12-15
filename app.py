@@ -67,6 +67,20 @@ def _check_dependency() -> None:
 WINDOW_TITLE = "iPhone 位置工作室"
 
 
+def _find_running_instance(start_port: int, count: int = 12):
+    """如果本机已经有实例在跑，返回它真正在用的端口。"""
+    import urllib.request
+
+    for port in range(start_port, start_port + count):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=0.5) as resp:
+                if resp.status == 200:
+                    return port
+        except Exception:
+            continue
+    return None
+
+
 def _wait_hits(server, baseline: int, timeout: float = 10.0) -> bool:
     """等待本地服务收到新的请求——页面真加载了才会有请求，比查窗口标题可靠。"""
     deadline = time.time() + timeout
@@ -220,10 +234,29 @@ def main() -> int:
     parser.add_argument("--port", type=int, default=int(os.environ.get("LOCATION_STUDIO_PORT", "8720")))
     parser.add_argument("--browser", action="store_true", help="强制使用默认浏览器")
     parser.add_argument("--no-open", action="store_true", help="只启动服务，不自动打开界面")
+    parser.add_argument("--tk", action="store_true", help="强制使用原生 tkinter 窗口（不依赖浏览器）")
     args = parser.parse_args()
 
     _configure_console()
     _check_dependency()
+
+    # 单实例：如果已经有实例在跑，直接给它开窗口，不再起新服务
+    if not args.no_open:
+        running = _find_running_instance(args.port)
+        if running is not None:
+            existing_url = f"http://127.0.0.1:{running}/"
+            print("检测到程序已在运行：", existing_url)
+            print("正在打开界面…")
+            if args.tk:
+                import tkui
+
+                tkui.run(existing_url)
+                return 0
+            if not _open_edge_app(existing_url):
+                _open_browser_window(existing_url)
+            print("已交给已有实例，本进程退出。")
+            time.sleep(1.5)
+            return 0
 
     if not os.path.isdir(WEB_ROOT):
         print("找不到 web 目录：", WEB_ROOT)
@@ -242,6 +275,14 @@ def main() -> int:
     print("  地址：", url)
     print("  关闭本窗口即可退出（模拟定位会随之停止）")
     print("=" * 56)
+
+    if args.tk:
+        import tkui
+
+        tkui.run(url)
+        manager.shutdown()
+        server.shutdown()
+        return 0
 
     if args.no_open:
         try:
@@ -280,7 +321,7 @@ def main() -> int:
         if not opened:
             print("改用 Edge 独立窗口…")
             before = getattr(server, "hits", 0)
-            if _open_edge_app(url) and _wait_hits(server, before, 10.0):
+            if _open_edge_app(url) and _wait_hits(server, before, 6.0):
                 opened = True
                 # 注意：Edge 窗口是独立进程，本进程必须继续活着提供服务，
                 # 所以这里不设置 used_webview，后面会进入常驻循环。
@@ -291,7 +332,7 @@ def main() -> int:
         if not opened:
             print("改用浏览器窗口…")
             before = getattr(server, "hits", 0)
-            if _open_browser_window(url) and _wait_hits(server, before, 10.0):
+            if _open_browser_window(url) and _wait_hits(server, before, 6.0):
                 opened = True
                 print("已在浏览器中打开。")
             else:
@@ -304,13 +345,22 @@ def main() -> int:
             webbrowser.open(url)
         except Exception:
             pass
-        if _wait_hits(server, before, 8.0):
+        if _wait_hits(server, before, 4.0):
             opened = True
             print("已在浏览器中打开。")
 
     if not opened:
-        print("请在浏览器打开：", url)
-        _show_url_box(url)
+        print("浏览器打不开，改用原生窗口…")
+        try:
+            import tkui
+
+            tkui.run(url)
+            opened = True
+            used_webview = True
+        except Exception as exc:  # noqa: BLE001
+            print("（原生窗口也失败：", exc, "）")
+            print("请在浏览器打开：", url)
+            _show_url_box(url)
 
     if not used_webview:
         print("关闭窗口后按 Ctrl+C 或直接关掉本窗口即可退出。")
