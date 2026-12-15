@@ -67,6 +67,16 @@ def _check_dependency() -> None:
 WINDOW_TITLE = "iPhone 位置工作室"
 
 
+def _wait_hits(server, baseline: int, timeout: float = 10.0) -> bool:
+    """等待本地服务收到新的请求——页面真加载了才会有请求，比查窗口标题可靠。"""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if getattr(server, "hits", 0) > baseline:
+            return True
+        time.sleep(0.2)
+    return False
+
+
 def _has_window(title: str, timeout: float = 6.0) -> bool:
     """轮询是否已经出现指定标题的可见窗口（用来确认 Edge app 窗口真的打开了）。"""
     import ctypes
@@ -121,7 +131,10 @@ def _open_browser_window(url: str) -> bool:
     if not exe:
         return False
     try:
-        subprocess.Popen([exe, "--new-window", url], close_fds=True)
+        subprocess.Popen(
+            [exe, "--new-window", url, "--proxy-bypass-list=127.0.0.1;localhost;::1"],
+            close_fds=True,
+        )
         return True
     except Exception:
         return False
@@ -266,7 +279,8 @@ def main() -> int:
 
         if not opened:
             print("改用 Edge 独立窗口…")
-            if _open_edge_app(url) and _has_window(WINDOW_TITLE, 6.0):
+            before = getattr(server, "hits", 0)
+            if _open_edge_app(url) and _wait_hits(server, before, 10.0):
                 opened = True
                 # 注意：Edge 窗口是独立进程，本进程必须继续活着提供服务，
                 # 所以这里不设置 used_webview，后面会进入常驻循环。
@@ -276,7 +290,8 @@ def main() -> int:
 
         if not opened:
             print("改用浏览器窗口…")
-            if _open_browser_window(url) and _has_window(WINDOW_TITLE, 8.0):
+            before = getattr(server, "hits", 0)
+            if _open_browser_window(url) and _wait_hits(server, before, 10.0):
                 opened = True
                 print("已在浏览器中打开。")
             else:
@@ -284,10 +299,16 @@ def main() -> int:
 
     if not opened:
         # 默认浏览器关联可能坏掉（例如残留的 SLBrowser），这里兜底
+        before = getattr(server, "hits", 0)
         try:
             webbrowser.open(url)
         except Exception:
             pass
+        if _wait_hits(server, before, 8.0):
+            opened = True
+            print("已在浏览器中打开。")
+
+    if not opened:
         print("请在浏览器打开：", url)
         _show_url_box(url)
 

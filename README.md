@@ -103,7 +103,7 @@ pymobiledevice3 developer dvt simulate-location set --remotepairing -- 31.230416
 程序会依次尝试：原生窗口 → Edge 独立窗口 → Edge 普通窗口 → 弹窗给出访问地址。
 都失败时通常是**默认浏览器关联坏了**（例如卸载过 360 浏览器，注册表仍指向 `SLBrowserHTML`）。
 
-- 临时：Win + R 运行 `msedge http://127.0.0.1:8720/`
+- 临时：双击目录里的 **`打开界面.bat`**（或 Win + R 运行 `msedge http://127.0.0.1:8720/`）
 - 彻底：设置 → 应用 → 默认应用 → Web 浏览器，重新选 Edge
 - 排查：看 `.data\app.log` 最后几行
 

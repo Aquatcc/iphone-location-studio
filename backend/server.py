@@ -54,7 +54,14 @@ class ApiHandler(BaseHTTPRequestHandler):
             return {}
 
     # ---------------------------------------------------------------- 路由
+    def _count(self) -> None:
+        try:
+            self.server.hits += 1  # type: ignore[attr-defined]
+        except Exception:
+            pass
+
     def do_GET(self) -> None:  # noqa: N802
+        self._count()
         parsed = urlparse(self.path)
         path = parsed.path
         if path == "/api/state":
@@ -77,6 +84,7 @@ class ApiHandler(BaseHTTPRequestHandler):
         self._serve_static(path)
 
     def do_POST(self) -> None:  # noqa: N802
+        self._count()
         path = urlparse(self.path).path
         payload = self._body()
         try:
@@ -145,6 +153,7 @@ def create_server(web_root: str, manager: DeviceManager, port: int = 0) -> Threa
     )
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     server.daemon_threads = True
+    server.hits = 0  # type: ignore[attr-defined]
     return server
 
 
