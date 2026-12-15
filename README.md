@@ -91,7 +91,14 @@ pymobiledevice3 developer dvt simulate-location set --remotepairing -- 31.230416
 
 ## 常见问题
 
-**双击桌面快捷方式没反应**
+**双击桌面快捷方式没反应 或 提示「Windows 已保护你的电脑」**
+
+- 快捷方式已改为直接调用 `.venv\Scripts\pythonw.exe`（有 Python 官方数字签名），**不会再触发 SmartScreen**。
+- 只有直接双击 `iPhone位置工作室.exe` 时才会提示「未知发布者」——那是正常的，点「更多信息 → 仍要运行」即可，或干脆用桌面快捷方式。
+
+程序会依次尝试：原生窗口 → Edge 独立窗口 → Edge 普通窗口 → 弹窗给出访问地址。
+
+
 
 程序会依次尝试：原生窗口 → Edge 独立窗口 → Edge 普通窗口 → 弹窗给出访问地址。
 都失败时通常是**默认浏览器关联坏了**（例如卸载过 360 浏览器，注册表仍指向 `SLBrowserHTML`）。
