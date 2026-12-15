@@ -34,7 +34,7 @@ code{font-family:"SF Mono",Consolas,"Cascadia Mono",monospace}
   height:58px;flex:none;display:flex;align-items:center;justify-content:space-between;
   padding:0 18px;border-bottom:1px solid var(--line);
   background:linear-gradient(180deg,rgba(18,25,36,.95),rgba(11,15,22,.9));
-  ;
+  backdrop-filter:blur(12px);
 }
 .brand{display:flex;align-items:center;gap:12px}
 .brand-mark{
@@ -227,7 +227,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#7
 .search-box{
   display:flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:12px;
   border:1px solid rgba(255,255,255,.14);
-  background:rgba(12,17,24,.88);
+  background:rgba(12,17,24,.88);backdrop-filter:blur(14px);
   box-shadow:0 10px 30px -14px rgba(0,0,0,.95);
 }
 .search-ico{color:var(--faint);font-size:16px;transform:rotate(-45deg)}
@@ -237,7 +237,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#7
 .search-box input::placeholder{color:#5a6678}
 .search-results{
   margin-top:8px;border-radius:12px;overflow:hidden;border:1px solid rgba(255,255,255,.14);
-  background:rgba(12,17,24,.95);
+  background:rgba(12,17,24,.95);backdrop-filter:blur(14px);
   box-shadow:0 18px 40px -16px rgba(0,0,0,.95);max-height:320px;overflow-y:auto;
 }
 .sr-item{padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.05);cursor:pointer;transition:.12s}
@@ -249,7 +249,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#7
 .seg{
   position:absolute;top:14px;right:14px;z-index:600;display:flex;padding:3px;gap:2px;
   border-radius:11px;border:1px solid rgba(255,255,255,.14);
-  background:rgba(12,17,24,.88);
+  background:rgba(12,17,24,.88);backdrop-filter:blur(14px);
   box-shadow:0 10px 30px -14px rgba(0,0,0,.95);
 }
 .seg-btn{
@@ -261,7 +261,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#7
 .hint{
   position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:500;
   font-size:11.5px;color:#a9b6c8;padding:6px 14px;border-radius:999px;
-  border:1px solid rgba(255,255,255,.1);background:rgba(12,17,24,.8);
+  border:1px solid rgba(255,255,255,.1);background:rgba(12,17,24,.8);backdrop-filter:blur(10px);
   pointer-events:none;transition:opacity .4s;white-space:nowrap;
 }
 .hint.hide{opacity:0}
@@ -269,7 +269,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,#7
 .coordbar{
   position:absolute;left:14px;bottom:14px;z-index:600;display:flex;gap:8px;
   padding:8px 10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);
-  background:rgba(12,17,24,.88);
+  background:rgba(12,17,24,.88);backdrop-filter:blur(14px);
   box-shadow:0 12px 30px -16px rgba(0,0,0,.95);
 }
 .coord{display:flex;align-items:center;gap:7px;padding-right:10px;border-right:1px solid rgba(255,255,255,.07)}

@@ -79,17 +79,6 @@ pymobiledevice3 lockdown remotepairing --pair          # 插线时执行一次
 pymobiledevice3 developer dvt simulate-location set --remotepairing -- 31.230416 121.473701
 ```
 
-## 浏览器打不开时：用原生窗口
-
-程序有多级兜底：原生窗口 → Edge 独立窗口 → Edge 普通窗口 → 浏览器 → **tkinter 原生窗口**。
-
-如果 Edge 在这台机器上渲染异常（白屏 / 灰屏 / 标题是 `127.0.0.1_/`），直接双击：
-
-- **`启动(原生窗口).bat`** —— 完全不依赖浏览器，功能一致（连接、输坐标、应用、还原、日志），只是没有地图
-- 或命令行：`python app.py --tk`
-
-想恢复网页版：正常双击桌面快捷方式，或在原生窗口里关掉后用 `启动.bat`。
-
 ## 界面说明
 
 - **标准 / 卫星**：高德瓦片（GCJ-02），国内加载快
@@ -101,22 +90,6 @@ pymobiledevice3 developer dvt simulate-location set --remotepairing -- 31.230416
 ---
 
 ## 常见问题
-
-**双击桌面快捷方式没反应 或 提示「Windows 已保护你的电脑」**
-
-- 快捷方式已改为直接调用 `.venv\Scripts\pythonw.exe`（有 Python 官方数字签名），**不会再触发 SmartScreen**。
-- 只有直接双击 `iPhone位置工作室.exe` 时才会提示「未知发布者」——那是正常的，点「更多信息 → 仍要运行」即可，或干脆用桌面快捷方式。
-
-程序会依次尝试：原生窗口 → Edge 独立窗口 → Edge 普通窗口 → 弹窗给出访问地址。
-
-
-
-程序会依次尝试：原生窗口 → Edge 独立窗口 → Edge 普通窗口 → 弹窗给出访问地址。
-都失败时通常是**默认浏览器关联坏了**（例如卸载过 360 浏览器，注册表仍指向 `SLBrowserHTML`）。
-
-- 临时：双击目录里的 **`打开界面.bat`**（或 Win + R 运行 `msedge http://127.0.0.1:8720/`）
-- 彻底：设置 → 应用 → 默认应用 → Web 浏览器，重新选 Edge
-- 排查：看 `.data\app.log` 最后几行
 
 **提示「未检测到 Apple 驱动服务 / usbmuxd」**
 
